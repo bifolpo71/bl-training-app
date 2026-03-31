@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>BL Training PRO</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+
+body { font-family: Arial; margin:0; background:#0b0b0b; color:#fff; }
+
+header {
+  background: linear-gradient(90deg,#000,#222);
+  padding:15px;
+  text-align:center;
+  font-size:22px;
+  font-weight:bold;
+  letter-spacing:1px;
+}
+
+.container { padding:10px; }
+
+.card {
+  background:#1a1a1a;
+  padding:10px;
+  margin-bottom:10px;
+  border-radius:10px;
+}
+
+.slot {
+  padding:10px;
+  margin:5px 0;
+  border-radius:10px;
+  border:1px solid #333;
+}
+
+.empty { background:#222; }
+.present { background:#1e7e34; }
+.absent { background:#c82333; }
+
+button {
+  padding:6px 10px;
+  margin:3px;
+  border:none;
+  border-radius:6px;
+  background:#444;
+  color:#fff;
+}
+
+input, select {
+  width:100%;
+  padding:8px;
+  margin:5px 0;
+  border-radius:6px;
+  border:none;
+}
+
+.stats { display:flex; justify-content:space-between; }
+
+</style>
+</head>
+
+<body>
+
+<header>BL TRAINING PRO</header>
+
+<div class="container">
+
+<div class="card">
+<h3>📊 Dashboard</h3>
+<div class="stats">
+<div>Presenti: <span id="presenti">0</span></div>
+<div>Assenti: <span id="assenti">0</span></div>
+<div>Recuperi: <span id="recuperi">0</span></div>
+</div>
+</div>
+
+<div class="card">
+<h3>➕ Nuovo Cliente</h3>
+<input id="nome" placeholder="Nome cliente">
+<select id="pacchetto">
+<option value="8">8 lezioni</option>
+<option value="10">10 lezioni</option>
+<option value="12">12 lezioni</option>
+</select>
+<button onclick="aggiungiCliente()">Salva</button>
+</div>
+
+<div class="card">
+<h3>🔎 Cerca Cliente</h3>
+<input id="search" placeholder="Nome..." oninput="cercaCliente()">
+<div id="risultati"></div>
+</div>
+
+<div class="card">
+<h3>📅 Calendario</h3>
+<input type="date" id="data" onchange="caricaCalendario()">
+<div id="calendar"></div>
+</div>
+
+</div>
+
+<script>
+
+let clienti = JSON.parse(localStorage.getItem("clienti")) || {};
+let appuntamenti = JSON.parse(localStorage.getItem("app")) || {};
+
+function salva(){
+  localStorage.setItem("clienti", JSON.stringify(clienti));
+  localStorage.setItem("app", JSON.stringify(appuntamenti));
+}
+
+function oggi(){
+  let d = new Date();
+  return d.toISOString().split("T")[0];
+}
+
+document.getElementById("data").value = oggi();
+
+function keyDataOra(data,ora){
+  return data+"_"+ora;
+}
+
+function aggiungiCliente(){
+  let nome = document.getElementById("nome").value;
+  let pacchetto = parseInt(document.getElementById("pacchetto").value);
+
+  clienti[nome] = {
+    tot: pacchetto,
+    fatte:0,
+    assenze:0,
+    recuperi:0
+  };
+
+  salva();
+  alert("Cliente salvato");
+}
+
+function generaOrari(){
+  let orari=[];
+  for(let h=5; h<=19; h++){
+    orari.push((h<10?"0":"")+h+":00");
+  }
+  return orari;
+}
+
+function caricaCalendario(){
+  let data = document.getElementById("data").value;
+  let cal = document.getElementById("calendar");
+  cal.innerHTML="";
+
+  let presenti=0, assenti=0;
+
+  generaOrari().forEach(ora=>{
+    let k = keyDataOra(data,ora);
+    let app = appuntamenti[k];
+
+    let div = document.createElement("div");
+    div.className="slot empty";
+
+    div.innerHTML=`
+      <b>${ora}</b><br>
+      ${app?app.nome:"Libero"}<br>
+      <button onclick="prenota('${ora}')">Prenota</button>
+      <button onclick="presente('${ora}')">✅</button>
+      <button onclick="assente('${ora}')">❌</button>
+    `;
+
+    if(app){
+      if(app.stato==="presente"){ div.className="slot present"; presenti++; }
+      if(app.stato==="assente"){ div.className="slot absent"; assenti++; }
+    }
+
+    cal.appendChild(div);
+  });
+
+  document.getElementById("presenti").innerText=presenti;
+  document.getElementById("assenti").innerText=assenti;
+  document.getElementById("recuperi").innerText=totRecuperi();
+}
+
+function prenota(ora){
+  let nome = prompt("Nome cliente?");
+  if(!clienti[nome]) return alert("Cliente non esiste");
+
+  let data = document.getElementById("data").value;
+  appuntamenti[keyDataOra(data,ora)] = {nome, stato:"prenotato"};
+  salva();
+  caricaCalendario();
+}
+
+function presente(ora){
+  let data = document.getElementById("data").value;
+  let app = appuntamenti[keyDataOra(data,ora)];
+  if(!app) return;
+
+  app.stato="presente";
+  clienti[app.nome].fatte++;
+  salva();
+  caricaCalendario();
+}
+
+function assente(ora){
+  let data = document.getElementById("data").value;
+  let app = appuntamenti[keyDataOra(data,ora)];
+  if(!app) return;
+
+  app.stato="assente";
+  clienti[app.nome].assenze++;
+  clienti[app.nome].recuperi++;
+  salva();
+  caricaCalendario();
+}
+
+function totRecuperi(){
+  let tot=0;
+  Object.values(clienti).forEach(c=>tot+=c.recuperi);
+  return tot;
+}
+
+function cercaCliente(){
+  let q = document.getElementById("search").value.toLowerCase();
+  let div = document.getElementById("risultati");
+  div.innerHTML="";
+
+  Object.keys(clienti).forEach(nome=>{
+    if(nome.toLowerCase().includes(q)){
+      let c = clienti[nome];
+      div.innerHTML += `
+        <div class="card">
+          <b>${nome}</b><br>
+          Lezioni fatte: ${c.fatte}<br>
+          Assenze: ${c.assenze}<br>
+          Recuperi: ${c.recuperi}<br>
+          Residue: ${c.tot - c.fatte}
+        </div>
+      `;
+    }
+  });
+}
+
+caricaCalendario();
+
+</script>
+
+</body>
+</html>
